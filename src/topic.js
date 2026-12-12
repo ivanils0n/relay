@@ -3,26 +3,31 @@
 // e sem alarmes de limpeza (a limpeza acontece a cada publicação); alarme só para entrega agendada.
 import { DurableObject } from 'cloudflare:workers';
 import {
-  CACHE_TTL, FILE_TTL, MAX_MSG, MIME, INLINE, CORS, HttpError,
+  CACHE_TTL, FILE_TTL, MAX_MSG, MAX_FILE, MIME, INLINE, CORS, HttpError,
   json, yes, now, randomId, isUtf8, sha256, safeEqual, keyFrom, optsFromRequest, buildMessage, applySince,
 } from './lib.js';
 
 const CACHE_MAX = 500;            // mensagens por sala
 const CHUNK = 1024 * 1024;        // anexos em pedaços de 1 MB (limite de linha do SQLite do DO é 2 MB)
+const ROOM_FILES_MAX = 200 * 1024 * 1024; // espaço total de anexos por sala
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+  CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, time INTEGER, pending INTEGER DEFAULT 0, body TEXT);
+  CREATE TABLE IF NOT EXISTS files(id TEXT, part INTEGER, data BLOB, PRIMARY KEY(id, part));
+  CREATE TABLE IF NOT EXISTS file_meta(id TEXT PRIMARY KEY, type TEXT, name TEXT, size INTEGER, expires INTEGER);`;
 
 export class TopicDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
-      CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, time INTEGER, pending INTEGER DEFAULT 0, body TEXT);
-      CREATE TABLE IF NOT EXISTS files(id TEXT, part INTEGER, data BLOB, PRIMARY KEY(id, part));
-      CREATE TABLE IF NOT EXISTS file_meta(id TEXT PRIMARY KEY, type TEXT, name TEXT, size INTEGER, expires INTEGER);`);
+    // as tabelas só são criadas quando a sala é criada: acessar um nome qualquer não grava nada
+    // (bots varrendo nomes aleatórios não gastam a cota de escrita do plano gratuito)
   }
 
   meta(k, v) {
-    if (v === undefined) return this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]?.v;
+    if (v === undefined) {
+      try { return this.sql.exec('SELECT v FROM meta WHERE k = ?', k).toArray()[0]?.v; } catch { return undefined; } // sem tabela = sala não existe
+    }
     this.sql.exec('INSERT OR REPLACE INTO meta VALUES (?, ?)', k, String(v));
   }
 
@@ -42,13 +47,15 @@ export class TopicDO extends DurableObject {
 
     if (op === 'room') {
       if (this.meta('room')) return json(409, { error: 'nome já em uso' });
+      this.sql.exec(SCHEMA);
       this.meta('room', request.headers.get('x-hash'));
       return json(201, { topic: name });
     }
 
     const hash = this.meta('room');
-    if (!hash) return json(404, { error: 'sala não existe' });
-    if (!safeEqual(await sha256(keyFrom(request, url)), hash)) return json(403, { error: 'chave inválida para esta sala' });
+    // mesma resposta para "não existe" e "chave errada": não dá para descobrir quais salas existem
+    const keyHash = await sha256(keyFrom(request, url)); // calcula sempre, para o tempo de resposta não revelar se a sala existe
+    if (!hash || !safeEqual(keyHash, hash)) return json(403, { error: 'sala não existe ou chave inválida' });
 
     if (op === 'file') return this.serveFile(request.headers.get('x-file'));
     if (op === 'json') return this.publish(name, base, await request.json(), null);
@@ -74,16 +81,18 @@ export class TopicDO extends DurableObject {
 
   // ---------- publicação ----------
   async publish(name, base, o, body) {
+    if (body?.byteLength > MAX_FILE) throw new HttpError(413, 'conteúdo muito grande (máx 15 MB)');
+    this.cleanup();
     let file = null;
     if (body?.byteLength) {
-      if (o.filename || body.byteLength > MAX_MSG || !isUtf8(body) || o.message) file = body;
+      // com Attach (anexo por URL) o corpo é sempre a mensagem; Filename aí só dá nome ao anexo da URL
+      if (!o.attach && (o.filename || body.byteLength > MAX_MSG || !isUtf8(body) || o.message)) file = body;
       else o.message = new TextDecoder().decode(body);
     }
     const { msg, at } = buildMessage(name, o);
     if (file) msg.attachment = this.saveFile(file, o.filename, name, base);
     if (!msg.message) msg.message = msg.attachment ? `Você recebeu um arquivo: ${msg.attachment.name}` : 'triggered';
 
-    this.cleanup();
     if (at) {
       this.sql.exec('INSERT INTO messages (id, time, pending, body) VALUES (?, ?, 1, ?)', msg.id, msg.time, JSON.stringify(msg));
       await this.reschedule();
@@ -109,6 +118,8 @@ export class TopicDO extends DurableObject {
 
   // ---------- anexos ----------
   saveFile(buf, filename, name, base) {
+    const used = this.sql.exec('SELECT COALESCE(SUM(size), 0) AS n FROM file_meta').one().n;
+    if (used + buf.byteLength > ROOM_FILES_MAX) throw new HttpError(413, 'espaço de anexos da sala cheio (200 MB); aguarde os anexos antigos expirarem');
     const id = randomId(12);
     const ext = (filename || '').toLowerCase().match(/\.[a-z0-9]{1,8}$/)?.[0] || '';
     for (let i = 0, part = 0; i < buf.byteLength; i += CHUNK, part++) this.sql.exec('INSERT INTO files VALUES (?, ?, ?)', id, part, buf.slice(i, i + CHUNK));

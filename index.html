@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Relay de mensagens</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2430; --mute:#687180; --line:#e2e5e9; --acc:#2f6f5e; --acc-ink:#fff; --unread:#eaf4f1; --danger:#b3261e; }
   :root[data-theme=dark] { --bg:#13171c; --card:#1c2229; --ink:#e6e9ed; --mute:#8d96a3; --line:#2b333c; --acc:#5fb49c; --acc-ink:#0e1a16; --unread:#1f2e2a; --danger:#f28b82; }
@@ -148,7 +149,7 @@ function connect(sub) {
     c.ws = null;
     if (!subOf(sub.topic)) return;
     const r = await fetch(`/${encodeURIComponent(sub.topic)}/auth`, { headers: authH(sub) }).catch(() => null);
-    if (r && (r.status === 403 || r.status === 404)) { c.error = r.status === 404 ? 'Esta sala não existe (mais).' : 'Chave inválida para esta sala.'; renderAll(); return; }
+    if (r && r.status === 403) { c.error = 'Esta sala não existe (mais) ou a chave está errada.'; renderAll(); return; }
     c.error = r ? null : 'Sem conexão, tentando de novo…';
     setTimeout(() => subOf(sub.topic) && connect(subOf(sub.topic)), c.retry);
     c.retry = Math.min(c.retry * 2, 30000);
@@ -224,7 +225,8 @@ function renderNav() {
     <button class="link" data-act="room">🔐 Criar sala</button>
     <hr>
     <button class="link" data-act="publish">✉️ Publicar mensagem</button>
-    <button class="link" data-act="settings">⚙️ Configurações</button>`;
+    <button class="link" data-act="settings">⚙️ Configurações</button>
+    <a href="/leia-me" target="_blank" rel="noopener">📖 Leia-me (pessoas e IA)</a>`;
 }
 
 function renderMain() {
@@ -363,7 +365,7 @@ function subscribeDialog() {
     <div class="actions"><button value="cancel" class="ghost" formnovalidate>Cancelar</button><button>Entrar</button></div>`, async (f) => {
     const topic = f.topic.value.trim(), key = f.key.value.trim();
     const r = await fetch(`/${encodeURIComponent(topic)}/auth`, { headers: { Authorization: 'Bearer ' + key } });
-    if (!r.ok) throw new Error(r.status === 403 ? 'Chave incorreta para esta sala.' : await errorOf(r));
+    if (!r.ok) throw new Error(r.status === 403 ? 'Sala não existe ou chave incorreta.' : await errorOf(r));
     addSub(topic, key);
     go(topic);
   });
@@ -429,9 +431,8 @@ function publishDialog(topic) {
     if (f.markdown.checked) q.set('markdown', 'yes');
     if (file) { q.set('filename', f.filename.value.trim() || file.name); if (f.message.value) q.set('message', f.message.value); }
     else if (f.filename.value.trim()) q.set('filename', f.filename.value.trim());
-    q.set('auth', sub.key);
-    // tudo vai na query (cabeçalhos HTTP não aceitam acentos no navegador)
-    const r = await fetch(`/${encodeURIComponent(sub.topic)}?${q}`, { method: 'PUT', body: file || f.message.value });
+    // opções vão na query (cabeçalhos HTTP não aceitam acentos no navegador); a chave vai no cabeçalho, fora de logs de URL
+    const r = await fetch(`/${encodeURIComponent(sub.topic)}?${q}`, { method: 'PUT', headers: authH(sub), body: file || f.message.value });
     if (!r.ok) throw new Error(await errorOf(r));
   });
 }

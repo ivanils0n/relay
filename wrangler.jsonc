@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "relay-de-mensagens",
   "main": "src/worker.js",
+  // embute o README.md no Worker para servir em /leia-me e /llms.txt
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   "compatibility_date": "2026-12-01",
   // Durable Objects com SQLite estão no plano gratuito (Workers Free)
   "durable_objects": {

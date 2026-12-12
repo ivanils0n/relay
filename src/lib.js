@@ -1,7 +1,7 @@
 // Funções puras compartilhadas pelo Worker e pelo Durable Object (sem APIs da Cloudflare: testáveis no Node).
 
 export const TOPIC_RE = /^[A-Za-z0-9_-]{1,64}$/;
-export const RESERVED = new Set(['v1', 'file', 'favicon.ico']);
+export const RESERVED = new Set(['v1', 'file', 'leia-me']); // outros caminhos especiais (favicon, robots, llms.txt) têm ponto e já não são nomes válidos
 export const MAX_MSG = 4096;                  // texto maior que isso vira anexo
 export const MAX_FILE = 15 * 1024 * 1024;     // 15 MB por anexo
 export const CACHE_TTL = 7 * 86400e3;         // mensagens ficam 7 dias (uso pessoal: dá tempo do agente ler)

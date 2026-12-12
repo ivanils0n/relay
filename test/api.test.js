@@ -25,7 +25,7 @@ test('só o administrador cria salas', async () => {
 
 test('sala inexistente e chave errada não acessam nada', async () => {
   const a = await room(), b = await room();
-  assert.equal((await fetch(`${B}/${uniq('nada')}`, { method: 'POST', body: 'x', headers: H(a.key) })).status, 404);
+  assert.equal((await fetch(`${B}/${uniq('nada')}`, { method: 'POST', body: 'x', headers: H(a.key) })).status, 403, 'não revela se a sala existe');
   assert.equal((await fetch(`${B}/${a.topic}`, { method: 'POST', body: 'x' })).status, 403);
   assert.equal((await fetch(`${B}/${a.topic}`, { method: 'POST', body: 'x', headers: H(b.key) })).status, 403);
   assert.equal((await fetch(`${B}/${a.topic}/json`, { headers: H(b.key) })).status, 403);
@@ -92,7 +92,7 @@ test('WebSocket em tempo real e apagar sala', async () => {
   assert.equal((await fetch(`${B}/${t}`, { method: 'DELETE' })).status, 403);
   assert.equal((await fetch(`${B}/${t}`, { method: 'DELETE', headers: H(key) })).status, 200);
   await closed;
-  assert.equal((await fetch(`${B}/${t}/json`, { headers: H(key) })).status, 404);
+  assert.equal((await fetch(`${B}/${t}/json`, { headers: H(key) })).status, 403);
 });
 
 test('agendamento entregue pelo alarme do Durable Object', { timeout: 30000 }, async () => {
@@ -103,4 +103,10 @@ test('agendamento entregue pelo alarme do Durable Object', { timeout: 30000 }, a
   assert.equal((await lines(await fetch(`${B}/${t}/json?scheduled=1`, { headers: H(key) }))).length, 1);
   await new Promise((r) => setTimeout(r, 12000));
   assert.deepEqual((await lines(await fetch(`${B}/${t}/json`, { headers: H(key) }))).map((x) => x.message), ['depois']);
+});
+
+test('anexo por URL: o corpo vira a mensagem, Filename só nomeia', async () => {
+  const { topic: t, key } = await room();
+  const m = await (await fetch(`${B}/${t}`, { method: 'PUT', body: 'veja a foto', headers: { ...H(key), Attach: 'https://example.com/a.png', Filename: 'foto.png' } })).json();
+  assert.deepEqual([m.message, m.attachment.url, m.attachment.name], ['veja a foto', 'https://example.com/a.png', 'foto.png']);
 });
