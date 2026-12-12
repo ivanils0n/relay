@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "relay-de-mensagens",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  // Durable Objects com SQLite estão no plano gratuito (Workers Free)
+  "durable_objects": {
+    "bindings": [{ "name": "TOPIC", "class_name": "TopicDO" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TopicDO"] }]
+  // Segredo obrigatório para criar salas: npx wrangler secret put ADMIN_TOKEN
+}

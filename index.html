@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay de mensagens</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2430; --mute:#687180; --line:#e2e5e9; --acc:#2f6f5e; --acc-ink:#fff; --unread:#eaf4f1; --danger:#b3261e; }
+  :root[data-theme=dark] { --bg:#13171c; --card:#1c2229; --ink:#e6e9ed; --mute:#8d96a3; --line:#2b333c; --acc:#5fb49c; --acc-ink:#0e1a16; --unread:#1f2e2a; --danger:#f28b82; }
+  @media (prefers-color-scheme: dark) { :root[data-theme=auto] { --bg:#13171c; --card:#1c2229; --ink:#e6e9ed; --mute:#8d96a3; --line:#2b333c; --acc:#5fb49c; --acc-ink:#0e1a16; --unread:#1f2e2a; --danger:#f28b82; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  .layout { display:grid; grid-template-columns:260px 1fr; min-height:100vh; }
+  nav { background:var(--card); border-right:1px solid var(--line); padding:16px 10px; display:flex; flex-direction:column; gap:2px; }
+  nav .brand { font-weight:700; font-size:18px; padding:4px 10px 14px; }
+  nav a, nav button.link { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px; color:inherit; text-decoration:none; background:none; border:0; font:inherit; text-align:left; cursor:pointer; width:100%; }
+  nav a:hover, nav button.link:hover { background:var(--bg); }
+  nav a.active { background:var(--unread); font-weight:600; }
+  nav .name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  nav hr { border:0; border-top:1px solid var(--line); margin:8px 0; width:100%; }
+  .badge { background:var(--acc); color:var(--acc-ink); border-radius:99px; font-size:12px; padding:0 7px; min-width:20px; text-align:center; }
+  main { padding:20px 24px 80px; max-width:860px; width:100%; }
+  header.top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  header.top h1 { font-size:20px; margin:0; flex:1; min-width:200px; word-break:break-all; }
+  header.top .sub { color:var(--mute); font-size:13px; font-weight:400; display:block; }
+  button, .btn { font:inherit; border-radius:8px; padding:7px 12px; cursor:pointer; border:1px solid var(--acc); background:var(--acc); color:var(--acc-ink); }
+  button.ghost { background:transparent; color:var(--acc); }
+  button.danger { background:transparent; color:var(--danger); border-color:var(--danger); }
+  button.icon { background:transparent; border:0; color:var(--mute); padding:2px 6px; }
+  input, textarea, select { font:inherit; color:inherit; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:var(--bg); width:100%; }
+  textarea { resize:vertical; min-height:80px; }
+  label { display:block; font-size:13px; color:var(--mute); margin:10px 0 3px; }
+  label.check { display:flex; gap:8px; align-items:center; color:var(--ink); font-size:15px; }
+  label.check input { width:auto; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  code, .mono { font:13px ui-monospace, monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:1px 5px; word-break:break-all; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; position:relative; }
+  .card.unread { background:var(--unread); }
+  .card.p5 { border-left:4px solid var(--danger); } .card.p4 { border-left:4px solid #d68910; }
+  .card .meta { color:var(--mute); font-size:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .card .meta .spacer { flex:1; }
+  .card h3 { margin:4px 0 2px; font-size:16px; }
+  .card .body { word-wrap:break-word; }
+  .card .body pre { background:var(--bg); padding:8px; border-radius:6px; overflow:auto; }
+  .card .body blockquote { border-left:3px solid var(--line); margin:4px 0; padding-left:10px; color:var(--mute); }
+  .card .att { margin-top:8px; padding:8px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  .card .att img, .card .att video { max-width:100%; max-height:320px; border-radius:6px; display:block; margin-bottom:6px; }
+  .card .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .card .row button { font-size:13px; padding:4px 10px; }
+  .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px; margin:6px 4px 0 0; }
+  .empty { color:var(--mute); text-align:center; padding:48px 0; }
+  .err { color:var(--danger); }
+  .muted { color:var(--mute); font-size:13px; }
+  .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink); padding:20px; width:min(560px, 94vw); max-height:90vh; }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  dialog h2 { margin:0 0 8px; font-size:18px; }
+  dialog .actions { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; }
+  details summary { cursor:pointer; color:var(--acc); margin-top:12px; }
+  .menu-btn { display:none; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns:1fr; }
+    nav { display:none; border-right:0; border-bottom:1px solid var(--line); }
+    nav.open { display:flex; }
+    .menu-btn { display:inline-block; }
+    main { padding:14px; }
+    .grid2 { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav id="nav" aria-label="Salas"></nav>
+  <main id="main"></main>
+</div>
+<dialog id="dlg"></dialog>
+<script>
+// ---------- estado (localStorage) ----------
+const LS = {
+  get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('localStorage cheio', e); } },
+};
+let subs = LS.get('subs', []);                // [{ topic, key, name, muted, last }]
+let store = LS.get('msgs', {});               // topic -> [mensagens]
+let settings = Object.assign({ minPriority: 1, sound: true, deleteAfter: 7, theme: 'auto' }, LS.get('settings', {}));
+const conns = {};                              // topic -> { ws, retry, error }
+const startTime = Math.floor(Date.now() / 1000);
+let view = 'all';
+const MAX_PER_TOPIC = 300;
+
+const save = () => { LS.set('subs', subs); LS.set('msgs', store); LS.set('settings', settings); };
+const subOf = (t) => subs.find((s) => s.topic === t);
+const authQ = (s) => (s?.key ? 'auth=' + encodeURIComponent(s.key) : '');
+const authH = (s) => (s?.key ? { Authorization: 'Bearer ' + s.key } : {});
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const safeUrl = (u) => (/^(https?:|mailto:|tel:|geo:|\/)/i.test(String(u || '').trim()) ? u : '#');
+const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : n + ' B');
+
+// ---------- emojis das tags (mesma ideia do ntfy) ----------
+const EMOJI = { '+1': '👍', '-1': '👎', thumbsup: '👍', thumbsdown: '👎', warning: '⚠️', rotating_light: '🚨', no_entry: '⛔', no_entry_sign: '🚫', x: '❌',
+  white_check_mark: '✅', heavy_check_mark: '✔️', ballot_box_with_check: '☑️', tada: '🎉', partying_face: '🥳', skull: '💀', fire: '🔥', bell: '🔔', loudspeaker: '📢',
+  mega: '📣', computer: '💻', desktop_computer: '🖥️', iphone: '📱', email: '📧', envelope: '✉️', inbox_tray: '📥', outbox_tray: '📤', package: '📦', lock: '🔒', unlock: '🔓',
+  key: '🔑', calendar: '📅', clock: '🕐', alarm_clock: '⏰', hourglass: '⌛', stopwatch: '⏱️', chart_with_upwards_trend: '📈', chart_with_downwards_trend: '📉',
+  money_with_wings: '💸', dollar: '💵', moneybag: '💰', house: '🏠', car: '🚗', rocket: '🚀', airplane: '✈️', sunny: '☀️', cloud: '☁️', umbrella: '☂️', zap: '⚡',
+  snowflake: '❄️', bug: '🐛', robot: '🤖', ghost: '👻', heart: '❤️', star: '⭐', sparkles: '✨', bulb: '💡', wrench: '🔧', hammer: '🔨', gear: '⚙️', link: '🔗',
+  memo: '📝', pencil: '✏️', book: '📖', bookmark: '🔖', mag: '🔍', eyes: '👀', wave: '👋', clap: '👏', pray: '🙏', muscle: '💪', smile: '😄', joy: '😂', cry: '😢',
+  sob: '😭', rage: '😡', thinking: '🤔', sunglasses: '😎', poop: '💩', cat: '🐱', dog: '🐶', pizza: '🍕', coffee: '☕', beer: '🍺', cake: '🎂', gift: '🎁',
+  trophy: '🏆', medal: '🏅', soccer: '⚽', video_game: '🎮', musical_note: '🎵', headphones: '🎧', camera: '📷', tv: '📺', battery: '🔋', electric_plug: '🔌',
+  floppy_disk: '💾', cd: '💿', printer: '🖨️', triangular_flag_on_post: '🚩', checkered_flag: '🏁', white_flag: '🏳️', information_source: 'ℹ️', question: '❓',
+  exclamation: '❗', bangbang: '‼️', red_circle: '🔴', green_circle: '🟢', yellow_circle: '🟡', large_blue_circle: '🔵', arrow_up: '⬆️', arrow_down: '⬇️',
+  recycle: '♻️', hospital: '🏥', pill: '💊', syringe: '💉', shield: '🛡️', crossed_swords: '⚔️', boom: '💥', construction: '🚧', stop_sign: '🛑', heartbeat: '💓' };
+const PRIO_ICON = { 1: '⏬', 2: '🔽', 4: '🔼', 5: '‼️' };
+const PRIO_NAME = { 1: 'mínima', 2: 'baixa', 3: 'padrão', 4: 'alta', 5: 'máxima' };
+
+// ---------- markdown mínimo e seguro (escapa primeiro, depois formata) ----------
+function md(src) {
+  const blocks = [];
+  let s = esc(src).replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, c) => { blocks.push(`<pre><code>${c}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
+  s = s.split('\n').map((line) => {
+    const h = line.match(/^(#{1,6})\s+(.*)/);
+    if (h) return `<strong style="font-size:${1.25 - h[1].length * 0.05}em">${h[2]}</strong>`;
+    if (/^\s*[-*+]\s+/.test(line)) return '• ' + line.replace(/^\s*[-*+]\s+/, '');
+    if (/^&gt;\s?/.test(line)) return `<blockquote>${line.replace(/^&gt;\s?/, '')}</blockquote>`;
+    if (/^(-{3,}|\*{3,})$/.test(line.trim())) return '<hr>';
+    return line;
+  }).join('<br>');
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>').replace(/(^|\W)_([^_\s][^_]*)_(?=\W|$)/g, '$1<em>$2</em>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/!?\[([^\]]*)\]\(([^)\s]+)\)/g, (_, t, u) => `<a href="${safeUrl(u)}" target="_blank" rel="noopener noreferrer">${t || u}</a>`)
+    .replace(/<br>(<blockquote>)/g, '$1').replace(/(<\/blockquote>)<br>/g, '$1');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
+}
+const plain = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>').replace(/\n/g, '<br>');
+
+// ---------- conexão (WebSocket por inscrição; reconecta sozinho) ----------
+function connect(sub) {
+  const c = (conns[sub.topic] ||= { retry: 1000 });
+  if (c.ws) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const q = ['since=' + encodeURIComponent(sub.last || 'all'), authQ(sub)].filter(Boolean).join('&');
+  const ws = new WebSocket(`${proto}://${location.host}/${encodeURIComponent(sub.topic)}/ws?${q}`);
+  c.ws = ws;
+  ws.onopen = () => { c.retry = 1000; c.error = null; renderNav(); };
+  ws.onmessage = (e) => handle(sub, JSON.parse(e.data));
+  ws.onclose = async () => {
+    c.ws = null;
+    if (!subOf(sub.topic)) return;
+    const r = await fetch(`/${encodeURIComponent(sub.topic)}/auth`, { headers: authH(sub) }).catch(() => null);
+    if (r && (r.status === 403 || r.status === 404)) { c.error = r.status === 404 ? 'Esta sala não existe (mais).' : 'Chave inválida para esta sala.'; renderAll(); return; }
+    c.error = r ? null : 'Sem conexão, tentando de novo…';
+    setTimeout(() => subOf(sub.topic) && connect(subOf(sub.topic)), c.retry);
+    c.retry = Math.min(c.retry * 2, 30000);
+    renderNav();
+  };
+}
+function disconnect(topic) { const c = conns[topic]; delete conns[topic]; c?.ws?.close(); }
+
+function handle(sub, m) {
+  const list = (store[sub.topic] ||= []);
+  if (m.event === 'message') {
+    if (list.some((x) => x.id === m.id)) return;
+    m._read = view === sub.topic && !document.hidden;
+    list.push(m);
+    list.sort((a, b) => a.time - b.time);
+    if (list.length > MAX_PER_TOPIC) list.splice(0, list.length - MAX_PER_TOPIC);
+    sub.last = m.id;
+    if (m.time >= startTime - 2) notify(sub, m);
+  } else return;
+  save();
+  renderAll();
+}
+
+// ---------- notificações e som ----------
+function notify(sub, m) {
+  if (sub.muted || (m.priority || 3) < settings.minPriority) return;
+  if (settings.sound && (m.priority || 3) >= 3) beep(m.priority >= 5 ? 3 : 1);
+  if (!('Notification' in window) || Notification.permission !== 'granted' || (!document.hidden && view === sub.topic)) return;
+  const emojis = (m.tags || []).filter((t) => EMOJI[t]).map((t) => EMOJI[t]).join('');
+  const n = new Notification((emojis ? emojis + ' ' : '') + (m.title || sub.name || sub.topic), { body: m.message, tag: m.id, requireInteraction: m.priority >= 5 });
+  n.onclick = () => { window.focus(); if (m.click) window.open(safeUrl(m.click), '_blank', 'noopener'); else go(sub.topic); n.close(); };
+}
+let audio;
+function beep(times) {
+  try {
+    audio ||= new AudioContext();
+    for (let i = 0; i < times; i++) {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.25;
+      o.frequency.value = 880; g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2);
+    }
+  } catch {}
+}
+
+// ---------- navegação ----------
+function go(v, replace) {
+  view = v;
+  history[replace ? 'replaceState' : 'pushState']({}, '', v === 'all' ? '/' : '/' + encodeURIComponent(v));
+  if (v !== 'all') (store[v] || []).forEach((m) => { m._read = true; });
+  save();
+  document.getElementById('nav').classList.remove('open');
+  renderAll();
+}
+onpopstate = () => { view = decodeURIComponent(location.pathname.slice(1)) || 'all'; renderAll(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && view !== 'all') { (store[view] || []).forEach((m) => { m._read = true; }); save(); renderAll(); } });
+
+const unread = (t) => (store[t] || []).filter((m) => !m._read).length;
+
+function renderNav() {
+  const total = subs.reduce((n, s) => n + unread(s.topic), 0);
+  document.title = (total ? `(${total}) ` : '') + 'Relay de mensagens';
+  document.getElementById('nav').innerHTML = `
+    <div class="brand">📨 Relay</div>
+    <a href="/" data-go="all" class="${view === 'all' ? 'active' : ''}"><span class="name">Todas as notificações</span>${total ? `<span class="badge">${total}</span>` : ''}</a>
+    <hr>
+    ${subs.map((s) => {
+      const c = conns[s.topic];
+      const state = c?.error ? '⚠️' : c?.ws?.readyState === 1 ? '' : '…';
+      return `<a href="/${encodeURIComponent(s.topic)}" data-go="${esc(s.topic)}" class="${view === s.topic ? 'active' : ''}" title="${esc(s.topic)}">
+        <span>${s.key ? '🔒' : '#'}</span><span class="name">${esc(s.name || s.topic)}</span>${s.muted ? '🔕' : ''}${state}${unread(s.topic) ? `<span class="badge">${unread(s.topic)}</span>` : ''}</a>`;
+    }).join('')}
+    <button class="link" data-act="subscribe">➕ Entrar em uma sala</button>
+    <button class="link" data-act="room">🔐 Criar sala</button>
+    <hr>
+    <button class="link" data-act="publish">✉️ Publicar mensagem</button>
+    <button class="link" data-act="settings">⚙️ Configurações</button>`;
+}
+
+function renderMain() {
+  const main = document.getElementById('main');
+  const sub = view === 'all' ? null : subOf(view);
+  const msgs = (sub ? store[view] || [] : subs.flatMap((s) => store[s.topic] || [])).slice().sort((a, b) => b.time - a.time);
+  const err = sub && conns[view]?.error;
+  main.innerHTML = `
+    <header class="top">
+      <button class="ghost menu-btn" data-act="menu" aria-label="Menu">☰</button>
+      <h1>${view === 'all' ? 'Todas as notificações' : `${sub?.key ? '🔒 ' : ''}${esc(sub?.name || view)}<span class="sub">${esc(location.origin)}/${esc(view)}</span>`}</h1>
+      ${subs.length ? `<button data-act="publish">Publicar</button>` : ''}
+      ${msgs.some((m) => !m._read) ? `<button class="ghost" data-act="readall">Marcar como lidas</button>` : ''}
+      ${msgs.length ? `<button class="ghost" data-act="clear">Limpar</button>` : ''}
+      ${sub ? `<button class="ghost" data-act="topicsettings" aria-label="Configurações da sala">⚙️</button>` : ''}
+    </header>
+    ${err ? `<p class="err">${esc(err)}</p>` : ''}
+    ${!subs.length ? `<div class="empty"><p>Nenhuma sala neste navegador ainda.</p><p><button data-act="room">Criar sala</button> <button class="ghost" data-act="subscribe">Entrar em uma sala</button></p></div>` : ''}
+    ${subs.length && !msgs.length ? `<div class="empty"><p>Nenhuma notificação ainda.</p>${sub ? `<p class="muted">Envie uma com:</p><p><code>curl -H "Authorization: Bearer ${esc(sub.key)}" -d "Olá" ${esc(location.origin)}/${esc(view)}</code></p>` : ''}</div>` : ''}
+    <div id="list">${msgs.map((m) => card(m, view === 'all')).join('')}</div>`;
+}
+
+function card(m, showTopic) {
+  const sub = subOf(m.topic);
+  const emojis = (m.tags || []).filter((t) => EMOJI[t]).map((t) => EMOJI[t]).join('');
+  const other = (m.tags || []).filter((t) => !EMOJI[t]);
+  const att = m.attachment;
+  let attHtml = '';
+  if (att) {
+    const expired = att.expires && att.expires * 1000 < Date.now();
+    const href = att.url + (sub?.key && att.url.includes('/file/') ? (att.url.includes('?') ? '&' : '?') + authQ(sub) : '');
+    const isImg = /^image\/(png|jpeg|gif|webp)$/.test(att.type || '') || (!att.type && /\.(png|jpe?g|gif|webp)$/i.test(att.name || ''));
+    const isVid = /^video\//.test(att.type || '');
+    attHtml = `<div class="att">
+      ${!expired && isImg ? `<a href="${esc(safeUrl(href))}" target="_blank" rel="noopener"><img src="${esc(safeUrl(href))}" alt="${esc(att.name)}" loading="lazy"></a>` : ''}
+      ${!expired && isVid ? `<video src="${esc(safeUrl(href))}" controls preload="metadata"></video>` : ''}
+      📎 <b>${esc(att.name)}</b>${att.size ? ' · ' + fmtSize(att.size) : ''}${att.expires ? ` · ${expired ? 'expirou' : 'expira ' + new Date(att.expires * 1000).toLocaleString()}` : ''}
+      ${!expired ? ` · <a href="${esc(safeUrl(href))}" target="_blank" rel="noopener" download="${esc(att.name)}">Baixar</a>` : ''}</div>`;
+  }
+  const actions = (m.actions || []).map((a, i) => `<button class="ghost" data-act="action" data-id="${esc(m.id)}" data-i="${i}">${esc(a.label)}</button>`).join('');
+  return `<article class="card ${m._read ? '' : 'unread'} ${m.priority >= 4 ? 'p' + m.priority : ''}" data-id="${esc(m.id)}" data-topic="${esc(m.topic)}">
+    <div class="meta">
+      <span>${new Date(m.time * 1000).toLocaleString()}</span>
+      ${PRIO_ICON[m.priority] ? `<span title="Prioridade ${PRIO_NAME[m.priority]}">${PRIO_ICON[m.priority]}</span>` : ''}
+      ${showTopic ? `<a href="/${encodeURIComponent(m.topic)}" data-go="${esc(m.topic)}">${esc(sub?.name || m.topic)}</a>` : ''}
+      ${m.time > Date.now() / 1000 ? '<span>⏰ agendada</span>' : ''}
+      <span class="spacer"></span>
+      <button class="icon" data-act="copy" data-id="${esc(m.id)}" title="Copiar texto" aria-label="Copiar texto">⧉</button>
+      <button class="icon" data-act="del" data-id="${esc(m.id)}" title="Apagar deste navegador" aria-label="Apagar">✕</button>
+    </div>
+    ${m.title || emojis ? `<h3>${emojis ? emojis + ' ' : ''}${esc(m.title || '')}</h3>` : ''}
+    <div class="body">${m.content_type === 'text/markdown' ? md(m.message) : plain(m.message)}</div>
+    ${attHtml}
+    ${other.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}
+    ${m.click || actions ? `<div class="row">${m.click ? `<a class="btn" href="${esc(safeUrl(m.click))}" target="_blank" rel="noopener noreferrer">Abrir link</a>` : ''}${actions}</div>` : ''}
+  </article>`;
+}
+
+function renderAll() { renderNav(); renderMain(); }
+
+// ---------- cliques ----------
+document.addEventListener('click', async (e) => {
+  const goEl = e.target.closest('[data-go]');
+  if (goEl && !e.ctrlKey && !e.metaKey) { e.preventDefault(); go(goEl.dataset.go); return; }
+  const el = e.target.closest('[data-act]');
+  if (!el) {
+    const c = e.target.closest('.card');
+    if (c && !e.target.closest('a,button,video')) { const m = findMsg(c.dataset.id); if (m && !m._read) { m._read = true; save(); renderAll(); } }
+    return;
+  }
+  const act = el.dataset.act;
+  const sub = view === 'all' ? null : subOf(view);
+  if (act === 'menu') document.getElementById('nav').classList.toggle('open');
+  if (act === 'subscribe') subscribeDialog();
+  if (act === 'room') roomDialog();
+  if (act === 'publish') publishDialog(sub?.topic || subs[0]?.topic || '');
+  if (act === 'settings') settingsDialog();
+  if (act === 'topicsettings' && sub) topicDialog(sub);
+  if (act === 'readall') { (sub ? [sub] : subs).forEach((s) => (store[s.topic] || []).forEach((m) => { m._read = true; })); save(); renderAll(); }
+  if (act === 'clear' && confirm('Apagar todas as notificações desta lista neste navegador?')) { (sub ? [sub] : subs).forEach((s) => { store[s.topic] = []; }); save(); renderAll(); }
+  if (act === 'copy') { const m = findMsg(el.dataset.id); navigator.clipboard?.writeText(m.message); }
+  if (act === 'del') { const m = findMsg(el.dataset.id); store[m.topic] = store[m.topic].filter((x) => x !== m); save(); renderAll(); }
+  if (act === 'action') runAction(findMsg(el.dataset.id), +el.dataset.i, el);
+});
+const findMsg = (id) => Object.values(store).flat().find((m) => m.id === id);
+
+async function runAction(m, i, btn) {
+  const a = m.actions[i];
+  if (a.action === 'view') window.open(safeUrl(a.url), '_blank', 'noopener');
+  if (a.action === 'http') {
+    btn.disabled = true;
+    try {
+      const r = await fetch(a.url, { method: a.method || 'POST', headers: a.headers || {}, body: (a.method || 'POST') === 'GET' ? undefined : a.body || '' });
+      btn.textContent = a.label + (r.ok ? ' ✓' : ` ✗ (${r.status})`);
+    } catch { btn.textContent = a.label + ' ✗ (bloqueado/sem rede)'; }
+    btn.disabled = false;
+  }
+  if (a.clear) { store[m.topic] = store[m.topic].filter((x) => x !== m); save(); setTimeout(renderAll, 800); }
+}
+
+// ---------- diálogos ----------
+const dlg = document.getElementById('dlg');
+function openDialog(html, onSubmit) {
+  dlg.innerHTML = `<form method="dialog">${html}</form>`;
+  const form = dlg.querySelector('form');
+  form.onsubmit = async (e) => {
+    const btn = e.submitter;
+    if (btn?.value === 'cancel') return;
+    e.preventDefault();
+    const out = form.querySelector('.out');
+    try { if ((await onSubmit(form, btn)) !== false) dlg.close(); }
+    catch (err) { if (out) out.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  dlg.showModal();
+  return form;
+}
+async function errorOf(r) { try { return (await r.json()).error || r.statusText; } catch { return r.statusText; } }
+
+function addSub(topic, key) {
+  let s = subOf(topic);
+  if (!s) { s = { topic, key: key || '', name: '', muted: false }; subs.push(s); }
+  else if (key) { s.key = key; disconnect(topic); }
+  save();
+  connect(s);
+  return s;
+}
+
+function subscribeDialog() {
+  openDialog(`<h2>Entrar em uma sala</h2>
+    <p class="muted">Use o nome e a chave de uma sala já criada (ou abra o link privado <code>/sala#key=…</code>).</p>
+    <label for="st">Nome da sala</label>
+    <input id="st" name="topic" required pattern="[A-Za-z0-9_\\-]{1,64}" autocomplete="off">
+    <label for="sk">Chave da sala</label>
+    <input id="sk" name="key" placeholder="sk_…" required autocomplete="off">
+    <div class="out"></div>
+    <div class="actions"><button value="cancel" class="ghost" formnovalidate>Cancelar</button><button>Entrar</button></div>`, async (f) => {
+    const topic = f.topic.value.trim(), key = f.key.value.trim();
+    const r = await fetch(`/${encodeURIComponent(topic)}/auth`, { headers: { Authorization: 'Bearer ' + key } });
+    if (!r.ok) throw new Error(r.status === 403 ? 'Chave incorreta para esta sala.' : await errorOf(r));
+    addSub(topic, key);
+    go(topic);
+  });
+}
+
+function roomDialog() {
+  openDialog(`<h2>Criar sala</h2>
+    <p class="muted">Gera uma chave que dá acesso <b>somente</b> a esta sala, para ler e publicar. Só quem tem o token de administrador pode criar salas.</p>
+    <label for="rn">Nome (opcional, aleatório se vazio)</label>
+    <input id="rn" name="name" pattern="[A-Za-z0-9_\\-]{1,64}" autocomplete="off">
+    <label for="ra">Token de administrador (ADMIN_TOKEN)</label>
+    <input id="ra" name="admin" type="password" required value="${esc(settings.adminToken || '')}" autocomplete="off">
+    <label class="check"><input type="checkbox" name="remember" ${settings.adminToken ? 'checked' : ''}> Lembrar o token neste navegador</label>
+    <div class="out"></div>
+    <div class="actions"><button value="cancel" class="ghost" formnovalidate>Fechar</button><button id="mk">Criar sala</button></div>`, async (f) => {
+    const n = f.name.value.trim();
+    const r = await fetch('/v1/rooms' + (n ? '?name=' + encodeURIComponent(n) : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + f.admin.value.trim() } });
+    if (!r.ok) throw new Error(await errorOf(r));
+    settings.adminToken = f.remember.checked ? f.admin.value.trim() : '';
+    const d = await r.json();
+    const link = location.origin + d.link;
+    addSub(d.topic, d.key);
+    f.querySelector('.out').innerHTML = `<p><b>Guarde a chave agora: o servidor não mostra de novo.</b> (Fica salva neste navegador.)</p>
+      <p>Sala: <code>${esc(d.topic)}</code><br>Chave: <span class="mono">${esc(d.key)}</span></p>
+      <p>Link privado:<br><span class="mono">${esc(link)}</span></p>
+      <p><button type="button" class="ghost" id="cp">Copiar link</button> <button type="button" id="open">Abrir sala</button></p>`;
+    f.querySelector('#mk').remove();
+    f.querySelector('#cp').onclick = () => navigator.clipboard?.writeText(link);
+    f.querySelector('#open').onclick = () => { dlg.close(); go(d.topic); };
+    renderNav();
+    return false;
+  });
+}
+
+function publishDialog(topic) {
+  openDialog(`<h2>Publicar mensagem</h2>
+    <label for="pt">Sala</label>
+    <select id="pt" name="topic">${subs.map((s) => `<option value="${esc(s.topic)}" ${s.topic === topic ? 'selected' : ''}>${esc(s.name || s.topic)}</option>`).join('')}</select>
+    <label for="ptitle">Título</label><input id="ptitle" name="title">
+    <label for="pmsg">Mensagem</label><textarea id="pmsg" name="message" placeholder="Digite a mensagem"></textarea>
+    <div class="grid2">
+      <div><label for="ptags">Tags / emojis</label><input id="ptags" name="tags" placeholder="warning,backup"></div>
+      <div><label for="pprio">Prioridade</label><select id="pprio" name="priority"><option value="">Padrão (3)</option><option value="1">1 · mínima</option><option value="2">2 · baixa</option><option value="4">4 · alta</option><option value="5">5 · máxima</option></select></div>
+    </div>
+    <label class="check"><input type="checkbox" name="markdown"> Formatar como Markdown</label>
+    <details><summary>Mais opções</summary>
+      <div class="grid2">
+        <div><label for="pclick">URL ao clicar</label><input id="pclick" name="click" placeholder="https://"></div>
+        <div><label for="pdelay">Entregar em</label><input id="pdelay" name="delay" placeholder="30m, 2h, 1d ou 2026-12-25T10:00"></div>
+        <div><label for="pattach">Anexo por URL</label><input id="pattach" name="attach" placeholder="https://…/arquivo.jpg"></div>
+        <div><label for="pfname">Nome do arquivo</label><input id="pfname" name="filename" placeholder="foto.jpg"></div>
+      </div>
+      <label for="pfile">Anexar arquivo (até 15 MB)</label><input id="pfile" name="file" type="file">
+      <label for="pact">Ações (até 3)</label>
+      <input id="pact" name="actions" placeholder="view, Abrir site, https://exemplo.com; http, Desligar, https://api/x, method=POST">
+    </details>
+    <div class="out"></div>
+    <div class="actions"><button value="cancel" class="ghost" formnovalidate>Cancelar</button><button>Enviar</button></div>`, async (f) => {
+    const sub = subOf(f.topic.value);
+    const file = f.file.files[0];
+    const q = new URLSearchParams();
+    for (const k of ['title', 'tags', 'priority', 'click', 'delay', 'attach', 'actions']) if (f[k].value.trim()) q.set(k, f[k].value.trim());
+    if (f.markdown.checked) q.set('markdown', 'yes');
+    if (file) { q.set('filename', f.filename.value.trim() || file.name); if (f.message.value) q.set('message', f.message.value); }
+    else if (f.filename.value.trim()) q.set('filename', f.filename.value.trim());
+    q.set('auth', sub.key);
+    // tudo vai na query (cabeçalhos HTTP não aceitam acentos no navegador)
+    const r = await fetch(`/${encodeURIComponent(sub.topic)}?${q}`, { method: 'PUT', body: file || f.message.value });
+    if (!r.ok) throw new Error(await errorOf(r));
+  });
+}
+
+function topicDialog(sub) {
+  const link = location.origin + '/' + encodeURIComponent(sub.topic) + '#key=' + sub.key;
+  const auth = `-H "Authorization: Bearer ${esc(sub.key)}"`;
+  openDialog(`<h2>Configurações de "${esc(sub.name || sub.topic)}"</h2>
+    <label for="tn">Nome de exibição</label><input id="tn" name="name" value="${esc(sub.name)}" placeholder="${esc(sub.topic)}">
+    <label class="check"><input type="checkbox" name="muted" ${sub.muted ? 'checked' : ''}> Silenciar notificações desta sala</label>
+    <label for="tk">Chave da sala</label><input id="tk" name="key" value="${esc(sub.key)}" autocomplete="off">
+    <label>Link privado (contém a chave)</label><span class="mono">${esc(link)}</span>
+    <p><button type="button" class="ghost" id="cp">Copiar link</button></p>
+    <details><summary>Para o agente / linha de comando</summary>
+      <p class="muted">Enviar:</p><p><code>curl ${auth} -d "Olá" ${esc(location.origin)}/${esc(sub.topic)}</code></p>
+      <p class="muted">Ler tudo (uma mensagem JSON por linha):</p><p><code>curl -s ${auth} ${esc(location.origin)}/${esc(sub.topic)}/json</code></p>
+      <p class="muted">Ler só as novas: some <code>?since=&lt;id da última lida&gt;</code> ou <code>?since=24h</code>.</p>
+    </details>
+    <div class="out"></div>
+    <div class="actions"><button type="button" class="danger" id="unsub">Sair da sala</button><button type="button" class="danger" id="delroom">Apagar sala</button><span style="flex:1"></span><button value="cancel" class="ghost" formnovalidate>Fechar</button><button>Salvar</button></div>`, (f) => {
+    sub.name = f.name.value.trim();
+    sub.muted = f.muted.checked;
+    if (f.key.value.trim() !== sub.key) { sub.key = f.key.value.trim(); disconnect(sub.topic); connect(sub); }
+    save();
+    renderAll();
+  });
+  const forget = () => {
+    disconnect(sub.topic);
+    subs = subs.filter((s) => s !== sub);
+    delete store[sub.topic];
+    save();
+    dlg.close();
+    go('all');
+  };
+  dlg.querySelector('#cp').onclick = () => navigator.clipboard?.writeText(link);
+  dlg.querySelector('#unsub').onclick = () => {
+    if (confirm(`Sair de "${sub.topic}" neste navegador? A sala continua existindo; a chave será esquecida aqui.`)) forget();
+  };
+  dlg.querySelector('#delroom').onclick = async () => {
+    if (!confirm(`Apagar a sala "${sub.topic}" do servidor, com todas as mensagens e anexos? Não dá para desfazer.`)) return;
+    const r = await fetch(`/${encodeURIComponent(sub.topic)}`, { method: 'DELETE', headers: authH(sub) });
+    if (r.ok) forget();
+    else dlg.querySelector('.out').innerHTML = `<p class="err">${esc(await errorOf(r))}</p>`;
+  };
+}
+
+function settingsDialog() {
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  openDialog(`<h2>Configurações</h2>
+    <label>Notificações do navegador</label>
+    <p>${perm === 'granted' ? '✅ Ativadas' : perm === 'denied' ? '⛔ Bloqueadas no navegador (libere nas permissões do site)' : perm === 'unsupported' ? 'Não suportadas neste navegador' : `<button type="button" id="perm">Ativar notificações</button>`}</p>
+    <label for="mp">Prioridade mínima para notificar</label>
+    <select id="mp" name="minPriority">${[1, 2, 3, 4, 5].map((p) => `<option value="${p}" ${settings.minPriority == p ? 'selected' : ''}>${p} · ${PRIO_NAME[p]}${p === 1 ? ' (todas)' : ' ou mais'}</option>`).join('')}</select>
+    <label class="check"><input type="checkbox" name="sound" ${settings.sound ? 'checked' : ''}> Tocar som ao chegar notificação</label>
+    <label for="da">Apagar notificações deste navegador após</label>
+    <select id="da" name="deleteAfter">${[[0, 'Nunca'], [1, '1 dia'], [3, '3 dias'], [7, '1 semana'], [30, '1 mês']].map(([v, l]) => `<option value="${v}" ${settings.deleteAfter == v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label for="th">Tema</label>
+    <select id="th" name="theme">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<option value="${v}" ${settings.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <div class="actions"><button value="cancel" class="ghost" formnovalidate>Fechar</button><button>Salvar</button></div>`, (f) => {
+    Object.assign(settings, { minPriority: +f.minPriority.value, sound: f.sound.checked, deleteAfter: +f.deleteAfter.value, theme: f.theme.value });
+    applySettings();
+    save();
+    renderAll();
+  });
+  dlg.querySelector('#perm')?.addEventListener('click', async () => { await Notification.requestPermission(); dlg.close(); settingsDialog(); });
+}
+
+function applySettings() {
+  document.documentElement.dataset.theme = settings.theme;
+  if (settings.deleteAfter) {
+    const cutoff = Date.now() / 1000 - settings.deleteAfter * 86400;
+    for (const t in store) store[t] = store[t].filter((m) => m.time >= cutoff);
+  }
+}
+
+// ---------- início ----------
+applySettings();
+{
+  const path = decodeURIComponent(location.pathname.slice(1));
+  const key = new URLSearchParams(location.hash.slice(1)).get('key');
+  if (path && key) addSub(path, key); // link privado /sala#key=… já entra na sala
+  for (const s of subs) connect(s);
+  const known = path && subOf(path);
+  go(known ? path : 'all', true); // replaceState tira a chave do histórico/barra de endereço
+  if (path && !known) { subscribeDialog(); dlg.querySelector('#st').value = path; }
+}
+</script>
+</body>
+</html>
