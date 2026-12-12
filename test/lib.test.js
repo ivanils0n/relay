@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { parseActions, parseDelay, parsePrio, applySince, split } from '../src/lib.js';
+import { parseActions, parseDelay, parsePrio, applySince, split, optsFromRequest } from '../src/lib.js';
 
 test('ações no formato simples, com aspas e cabeçalhos', () => {
   const [a, b] = parseActions('view, Abrir, https://x.com?a=b, clear=true; http, "Fechar, já", https://api.x, method=PUT, headers.Auth=abc, body={"k":1}');
@@ -21,6 +21,14 @@ test('delay e prioridade', () => {
   assert.throws(() => parseDelay('amanhã', t0), /inválido/);
   assert.equal(parsePrio('urgent'), 5);
   assert.throws(() => parsePrio('9'));
+});
+
+test('ignora o cabeçalho Priority que o navegador manda (RFC 9218)', () => {
+  const opts = (headers, q = '') => optsFromRequest(new Request('https://x/s' + q, { headers }), new URL('https://x/s' + q));
+  assert.equal(opts({ Priority: 'u=1, i' }).priority, undefined);
+  assert.equal(opts({ Priority: 'u=0' }, '?priority=5').priority, '5');
+  assert.equal(opts({ Priority: 'high' }).priority, 'high');
+  assert.equal(opts({ 'X-Priority': '4', Priority: 'u=1, i' }).priority, '4');
 });
 
 test('since: por id, id expirado, latest', () => {

@@ -110,6 +110,8 @@ export function optsFromRequest(request, url) {
   const p = (...names) => {
     for (const n of names) {
       const h = request.headers.get(n);
+      // navegadores mandam "Priority: u=1, i" (RFC 9218) em HTTPS; isso não é a prioridade da mensagem
+      if (n === 'priority' && /(^|,)\s*(u=\d|i)\s*(,|$)/.test(h || '')) continue;
       // cabeçalhos chegam como latin1; curl manda UTF-8 cru
       if (h !== null) { try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(h, (c) => c.charCodeAt(0))); } catch { return h; } }
     }
